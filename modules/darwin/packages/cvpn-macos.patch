@@ -1,0 +1,223 @@
+diff --git a/Firefox/oc-sso b/Firefox/oc-sso
+index fc599ae..ae787ee 100644
+--- a/Firefox/oc-sso
++++ b/Firefox/oc-sso
+@@ -3,0 +4,2 @@ import argparse
++import configparser
++import fcntl
+@@ -7 +9 @@ import os
+-from shutil import rmtree
++from pathlib import Path
+@@ -9 +11 @@ import socket
+-from subprocess import CalledProcessError, DEVNULL, Popen, run
++from subprocess import DEVNULL, Popen, TimeoutExpired, run
+@@ -11 +12,0 @@ import sys
+-from tempfile import mkdtemp
+@@ -18,0 +20,4 @@ def main():
++    if os.geteuid() == 0:
++        print('Run cvpn without sudo; it requests sudo only after browser login.',
++              file=sys.stderr)
++        return os.EX_USAGE
+@@ -29 +34 @@ def main():
+-        choices=['ERROR', 'WARNING', 'INFO', 'DEBUG'], default='INFO',
++        choices=['ERROR', 'WARNING', 'INFO'], default='INFO',
+@@ -84,8 +89 @@ def main():
+-        for attempt in range(args.attempts):
+-            try:
+-                run(command, input=session_token, check=True)
+-                break
+-            except CalledProcessError as e:
+-                log.warning('OpenConnect exited with code %r', e.returncode)
+-                log.info('Attempt %d in 5 seconds...', attempt + 2)
+-                sleep(5)
++        return run(command, input=session_token).returncode
+@@ -95,2 +93 @@ def main():
+-
+-    return os.EX_OK
++        return 130
+@@ -293,0 +291,57 @@ class Firefox:
++        self.restart_needed = False
++        self.session_ready = False
++        self.auth_window = None
++        self.control_lock = None
++
++    @staticmethod
++    def regular_profile():
++        override = os.environ.get('CVPN_ZEN_PROFILE')
++        if override:
++            profile = Path(override).expanduser().resolve()
++        else:
++            root = Path.home() / 'Library/Application Support/zen'
++            config = configparser.ConfigParser()
++            config.read(root / 'profiles.ini')
++            defaults = {
++                config[section]['Default']
++                for section in config.sections()
++                if section.startswith('Install') and 'Default' in config[section]
++            }
++            if not defaults:
++                defaults = {
++                    str(root / config[section]['Path'])
++                    if config[section].get('IsRelative') == '1'
++                    else config[section]['Path']
++                    for section in config.sections()
++                    if section.startswith('Profile')
++                    and config[section].get('Default') == '1'
++                }
++            if len(defaults) != 1:
++                raise BrowserException(
++                    'Cannot identify the default Zen profile. '
++                    'Set CVPN_ZEN_PROFILE to its full path.')
++            profile = (root / defaults.pop()).resolve()
++        if not profile.is_dir():
++            raise BrowserException('The selected Zen profile does not exist')
++        return profile
++
++    @staticmethod
++    def quit_zen():
++        run(['/usr/bin/osascript', '-e', 'tell application "Zen" to quit'],
++            check=True, timeout=30, stdout=DEVNULL, stderr=DEVNULL)
++
++    def wait_for_profile(self):
++        lock_path = Path(self.profile) / '.parentlock'
++        for _ in range(60):
++            if not lock_path.exists():
++                return
++            with lock_path.open('r+') as lock:
++                try:
++                    fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
++                except BlockingIOError:
++                    pass
++                else:
++                    fcntl.lockf(lock, fcntl.LOCK_UN)
++                    return
++            sleep(0.5)
++        raise BrowserException('Zen is still open; finish closing it and retry cvpn')
+@@ -296 +350,5 @@ class Firefox:
+-        self.NewSession()
++        try:
++            self.NewSession()
++        except BaseException:
++            self.DeleteSession()
++            raise
+@@ -309 +367 @@ class Firefox:
+-        resp = self.socket.recv(10000)
++        resp = self.receive()
+@@ -312,2 +369,0 @@ class Firefox:
+-        # discard response length and parse
+-        resp = json.loads(resp[resp.find(b':')+1:])
+@@ -318,0 +375,19 @@ class Firefox:
++    def receive(self):
++        length = bytearray()
++        while True:
++            chunk = self.socket.recv(1)
++            if not chunk:
++                raise BrowserException('Browser connection closed')
++            if chunk == b':':
++                break
++            length.extend(chunk)
++        remaining = int(length)
++        body = bytearray()
++        while remaining:
++            chunk = self.socket.recv(remaining)
++            if not chunk:
++                raise BrowserException('Browser connection closed')
++            body.extend(chunk)
++            remaining -= len(chunk)
++        return json.loads(body)
++
+@@ -320,4 +395,33 @@ class Firefox:
+-        self.command('Marionette:Quit')
+-        sleep(1)
+-        log.debug('Deleting temporary Firefox profile %r', self.profile)
+-        rmtree(self.profile, ignore_errors=True)
++        connection = getattr(self, 'socket', None)
++        process = getattr(self, 'process', None)
++        try:
++            if connection is not None and self.session_ready:
++                try:
++                    if self.auth_window is not None:
++                        self.command('WebDriver:SwitchToWindow',
++                                     {'handle': self.auth_window})
++                        self.command('WebDriver:CloseWindow')
++                except (OSError, ValueError, BrowserException):
++                    pass
++                try:
++                    self.command('Marionette:Quit', {'flags': ['eAttemptQuit']})
++                except (OSError, ValueError, BrowserException):
++                    pass
++            if self.restart_needed:
++                if process is not None and process.poll() is None:
++                    try:
++                        process.wait(timeout=10)
++                    except TimeoutExpired:
++                        self.quit_zen()
++                        process.wait(timeout=30)
++                self.wait_for_profile()
++                # Launch normally again: no automation flags and no profile edits.
++                run(['/usr/bin/open', '-a', '/Applications/Zen.app', '--args',
++                     '--profile', self.profile], check=True)
++                self.restart_needed = False
++        finally:
++            if connection is not None:
++                connection.close()
++            if self.control_lock is not None:
++                self.control_lock.close()
++                self.control_lock = None
+@@ -346,10 +450,19 @@ class Firefox:
+-        # get random available port
+-        with socket.create_server(('127.0.0.1', 0)) as s:
+-            addr, port = s.getsockname()
+-        # start browser (on hopefully still available port), discarding logging
+-        os.umask(0o077)
+-        self.profile = mkdtemp(prefix='ff-sso-')
+-        log.debug('Using temporary Firefox profile %r', self.profile)
+-        with open(self.profile + '/prefs.js', 'w', encoding='ascii') as f:
+-            f.write(f'user_pref("marionette.port", {port});\n')
+-        log.debug('Starting Firefox with Marionette port %d', port)
++        self.profile = str(self.regular_profile())
++        state_dir = Path.home() / 'Library/Application Support/cvpn'
++        state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
++        self.control_lock = (state_dir / 'zen.lock').open('a')
++        try:
++            fcntl.flock(self.control_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
++        except BlockingIOError:
++            raise BrowserException('Another cvpn browser login is already running')
++        # Use Marionette's default port without rewriting the regular profile.
++        addr, port = '127.0.0.1', 2828
++        try:
++            with socket.create_server((addr, port)):
++                pass
++        except OSError:
++            raise BrowserException('Browser automation port 2828 is already in use')
++        log.info('Restarting Zen with your regular profile for VPN sign-in')
++        self.quit_zen()
++        self.restart_needed = True
++        self.wait_for_profile()
+@@ -360,3 +473,3 @@ class Firefox:
+-        Popen(['firefox', 'about:blank', '--marionette', '--no-remote',
+-               '-profile', self.profile],
+-              stdout=DEVNULL, stderr=stderr)
++        self.process = Popen(['/Applications/Zen.app/Contents/MacOS/zen',
++                             '--marionette', '--no-remote', '--profile', self.profile],
++              stdout=DEVNULL, stderr=stderr, start_new_session=True)
+@@ -366 +479 @@ class Firefox:
+-        for _ in range(10):
++        for _ in range(30):
+@@ -368,2 +481,3 @@ class Firefox:
+-                self.socket.connect((addr, port))
+-                resp = self.socket.recv(1000)
++                self.socket.close()
++                self.socket = socket.create_connection((addr, port), timeout=10.0)
++                resp = self.receive()
+@@ -377 +491,9 @@ class Firefox:
+-        self.command('WebDriver:NewSession')
++        session = self.command('WebDriver:NewSession')
++        actual_profile = session['capabilities'].get('moz:profile', '')
++        if Path(actual_profile).resolve() != Path(self.profile):
++            raise BrowserException('Zen started with an unexpected profile')
++        self.session_ready = True
++        # Keep the user's restored tabs intact; navigate only our new tab.
++        self.auth_window = self.command('WebDriver:NewWindow',
++                                        {'type': 'tab'})['handle']
++        self.command('WebDriver:SwitchToWindow', {'handle': self.auth_window})
