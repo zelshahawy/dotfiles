@@ -1,4 +1,12 @@
-{ lib, stdenvNoCC, fetchFromGitHub, makeWrapper, python3, openconnect, cacert }:
+{
+  lib,
+  stdenvNoCC,
+  fetchFromGitHub,
+  makeWrapper,
+  python3,
+  openconnect,
+  cacert,
+}:
 
 stdenvNoCC.mkDerivation {
   pname = "cvpn";
