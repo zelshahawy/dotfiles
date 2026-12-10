@@ -2,5 +2,6 @@
 {
   imports = [
     ./sketchybar
+    ./wallpaper.nix
   ];
 }
