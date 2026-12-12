@@ -63,4 +63,7 @@
     enable = true;
     git.enable = true;
   };
+
+  # open source ID
+  programs.zed-editor.enable = true;
 }
