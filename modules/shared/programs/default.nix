@@ -65,5 +65,9 @@
   };
 
   # open source ID
-  programs.zed-editor.enable = true;
+  programs.zed-editor = {
+    enable = true;
+    # Zed has no built-in Lean support; the extension runs `lake serve` via elan.
+    extensions = [ "lean4" ];
+  };
 }
