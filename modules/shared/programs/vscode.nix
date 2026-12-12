@@ -1,7 +1,0 @@
-{ ... }:
-{
-
-  programs.vscode = {
-    enable = true;
-  };
-}

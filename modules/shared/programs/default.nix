@@ -3,7 +3,6 @@
   imports = [
     ./git.nix
     ./neovim
-    ./vscode.nix
     ./tmux.nix
     ./zsh.nix
     ./kitty.nix
@@ -68,6 +67,11 @@
   programs.zed-editor = {
     enable = true;
     # Zed has no built-in Lean support; the extension runs `lake serve` via elan.
-    extensions = [ "lean4" ];
+    extensions = [
+      "lean4"
+      "toml"
+    ];
+    # Show parameter hints while typing call arguments, like lsp_signature.nvim.
+    userSettings.auto_signature_help = true;
   };
 }
