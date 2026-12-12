@@ -44,6 +44,28 @@
         AppleShowAllFiles = true;
         FXEnableExtensionChangeWarning = false;
       };
+
+      # Allow desktop icons to stay below SketchyBar after moving them down.
+      CustomUserPreferences."com.apple.finder".DesktopViewSettings = {
+        GroupBy = "None"; # Disable desktop Stacks.
+        # Nix replaces this dictionary, so retain the current icon appearance.
+        IconViewSettings = {
+          arrangeBy = "none";
+          backgroundColorBlue = 1.0;
+          backgroundColorGreen = 1.0;
+          backgroundColorRed = 1.0;
+          backgroundType = 0;
+          gridOffsetX = 0.0;
+          gridOffsetY = 0.0;
+          gridSpacing = 54.0;
+          iconSize = 48.0;
+          labelOnBottom = true;
+          showIconPreview = true;
+          showItemInfo = false;
+          textSize = 12.0;
+          viewOptionsVersion = 1;
+        };
+      };
     };
   };
 
