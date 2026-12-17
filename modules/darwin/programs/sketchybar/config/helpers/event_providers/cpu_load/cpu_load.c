@@ -9,7 +9,7 @@ int main (int argc, char** argv) {
   }
 
   alarm(0);
-  struct cpu cpu;
+  struct cpu cpu = {0};
   cpu_init(&cpu);
 
   // Setup the event in sketchybar

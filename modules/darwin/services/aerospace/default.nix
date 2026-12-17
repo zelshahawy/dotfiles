@@ -71,47 +71,38 @@
         alt-shift-1 = [
           "move-node-to-workspace 1"
           "workspace 1"
-          "exec-and-forget sketchybar --trigger windows_on_spaces"
         ];
         alt-shift-2 = [
           "move-node-to-workspace 2"
           "workspace 2"
-          "exec-and-forget sketchybar --trigger windows_on_spaces"
         ];
         alt-shift-3 = [
           "move-node-to-workspace 3"
           "workspace 3"
-          "exec-and-forget sketchybar --trigger windows_on_spaces"
         ];
         alt-shift-4 = [
           "move-node-to-workspace 4"
           "workspace 4"
-          "exec-and-forget sketchybar --trigger windows_on_spaces"
         ];
         alt-shift-5 = [
           "move-node-to-workspace 5"
           "workspace 5"
-          "exec-and-forget sketchybar --trigger windows_on_spaces"
         ];
         alt-shift-6 = [
           "move-node-to-workspace 6"
           "workspace 6"
-          "exec-and-forget sketchybar --trigger windows_on_spaces"
         ];
         alt-shift-7 = [
           "move-node-to-workspace 7"
           "workspace 7"
-          "exec-and-forget sketchybar --trigger windows_on_spaces"
         ];
         alt-shift-8 = [
           "move-node-to-workspace 8"
           "workspace 8"
-          "exec-and-forget sketchybar --trigger windows_on_spaces"
         ];
         alt-shift-9 = [
           "move-node-to-workspace 9"
           "workspace 9"
-          "exec-and-forget sketchybar --trigger windows_on_spaces"
         ];
 
         # Focus workspace
@@ -202,11 +193,11 @@
         }
       ];
 
-      # Sketchybar integration callbacks
+      # Moving and following a window also fires this callback. Send just one update.
       exec-on-workspace-change = [
-        "/bin/bash"
+        "/bin/sh"
         "-c"
-        "${lib.getExe pkgs.sketchybar} --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE"
+        "exec ${lib.getExe pkgs.sketchybar} --trigger aerospace_workspace_change FOCUSED_WORKSPACE=\"$AEROSPACE_FOCUSED_WORKSPACE\""
       ];
 
       # Workspace to monitor assignment

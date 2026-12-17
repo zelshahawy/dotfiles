@@ -3,8 +3,8 @@ local colors = require("colors")
 local settings = require("settings")
 
 -- Execute the event provider binary which provides the event "cpu_update" for
--- the cpu load data, which is fired every 2.0 seconds.
-sbar.exec("killall cpu_load >/dev/null; $CONFIG_DIR/helpers/event_providers/cpu_load/bin/cpu_load cpu_update 2.0")
+-- the cpu load data, which is fired every 5 seconds.
+sbar.exec("killall cpu_load >/dev/null; $CONFIG_DIR/helpers/event_providers/cpu_load/bin/cpu_load cpu_update 5.0")
 
 local cpu = sbar.add("graph", "widgets.cpu", 42, {
 	position = "right",
@@ -34,7 +34,10 @@ local cpu = sbar.add("graph", "widgets.cpu", 42, {
 cpu:subscribe("cpu_update", function(env)
 	-- Also available: env.user_load, env.sys_load
 	local load = tonumber(env.total_load)
-	cpu:push({ load / 100. })
+	if not load or load < 0 or load > 100 then
+		return
+	end
+	cpu:push({ load / 100 })
 
 	local color = colors.blue
 	if load > 30 then

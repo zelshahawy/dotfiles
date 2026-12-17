@@ -42,14 +42,11 @@ static inline void cpu_update(struct cpu* cpu) {
     uint32_t delta_idle = cpu->load.cpu_ticks[CPU_STATE_IDLE]
                           - cpu->prev_load.cpu_ticks[CPU_STATE_IDLE];
 
-    cpu->user_load = (double)delta_user / (double)(delta_system
-                                                     + delta_user
-                                                     + delta_idle) * 100.0;
+    uint64_t total = (uint64_t)delta_system + delta_user + delta_idle;
+    if (total == 0) return;
 
-    cpu->sys_load = (double)delta_system / (double)(delta_system
-                                                      + delta_user
-                                                      + delta_idle) * 100.0;
-
+    cpu->user_load = 100.0 * delta_user / total;
+    cpu->sys_load = 100.0 * delta_system / total;
     cpu->total_load = cpu->user_load + cpu->sys_load;
   }
 

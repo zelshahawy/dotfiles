@@ -3,7 +3,7 @@ local icons = require("icons")
 local settings = require("settings")
 local app_icons = require("helpers.app_icons")
 
-local spaces = {}
+local spaces, brackets = {}, {}
 
 for i = 1, 10, 1 do
 	local display = (i >= 8) and 2 or 1
@@ -38,7 +38,7 @@ for i = 1, 10, 1 do
 	spaces[i] = space
 
 	-- Single item bracket for space items to achieve double border on highlight
-	local space_bracket = sbar.add("bracket", { space.name }, {
+	brackets[i] = sbar.add("bracket", { space.name }, {
 		background = {
 			color = colors.transparent,
 			border_color = colors.bg2,
@@ -67,31 +67,12 @@ for i = 1, 10, 1 do
 		},
 	})
 
-	space:subscribe("aerospace_workspace_change", function(env)
-		local focused_workspace = env.FOCUSED_WORKSPACE
-		local selected = focused_workspace and tonumber(focused_workspace) == i
-		space:set({
-			icon = { highlight = selected },
-			label = { highlight = selected },
-			background = { border_color = selected and colors.black or colors.bg2 },
-		})
-		space_bracket:set({
-			background = { border_color = selected and colors.grey or colors.bg2 },
-		})
-	end)
-
 	space:subscribe("mouse.clicked", function(env)
 		if env.BUTTON == "other" then
 			space_popup:set({ background = { image = "space." .. i } })
 			space:set({ popup = { drawing = "toggle" } })
-		else
-			if env.BUTTON == "right" then
-			-- Aerospace doesn't have a destroy workspace command, skip this
-			else
-				sbar.exec("aerospace workspace " .. i, function()
-					sbar.trigger("windows_on_spaces")
-				end)
-			end
+		elseif env.BUTTON ~= "right" then
+			sbar.exec("aerospace workspace " .. i)
 		end
 	end)
 
@@ -100,17 +81,11 @@ for i = 1, 10, 1 do
 	end)
 end
 
-local space_window_observer = sbar.add("item", {
+-- Native window events can miss changes on a hidden workspace. Reconcile once a minute.
+local observer = sbar.add("item", "aerospace.observer", {
 	drawing = false,
 	updates = true,
-})
-
--- Periodic update every 2 seconds to catch window changes
-sbar.add("item", {
-	drawing = false,
-	updates = true,
-	update_freq = 2,
-	script = "sketchybar --trigger windows_on_spaces",
+	update_freq = 60,
 })
 
 local spaces_indicator = sbar.add("item", {
@@ -135,45 +110,98 @@ local spaces_indicator = sbar.add("item", {
 	},
 })
 
-space_window_observer:subscribe("aerospace_workspace_change", function(env)
-	for i = 1, 10 do
-		sbar.exec("aerospace list-windows --workspace " .. i .. " --format '%{app-name}'", function(apps_output)
-			local icon_line = ""
-			local no_app = true
-			local apps_seen = {}
-
-			for app in string.gmatch(apps_output, "[^\r\n]+") do
-				if app and app ~= "" and not apps_seen[app] then
-					apps_seen[app] = true
-					no_app = false
-					local lookup = app_icons[app]
-					local icon = ((lookup == nil) and app_icons["Default"] or lookup)
-					icon_line = icon_line .. icon
-				end
-			end
-
-			if no_app then
-				icon_line = "—"
-			end
-
-			sbar.animate("tanh", 10, function()
-				spaces[i]:set({ label = icon_line })
-			end)
-		end)
+local focused
+local function highlight(i, selected)
+	if not spaces[i] then
+		return
 	end
-end)
+	spaces[i]:set({
+		icon = { highlight = selected },
+		label = { highlight = selected },
+		background = { border_color = selected and colors.black or colors.bg2 },
+	})
+	brackets[i]:set({ background = { border_color = selected and colors.grey or colors.bg2 } })
+end
 
-local function refresh_focused_workspace()
-	sbar.exec("aerospace list-workspaces --focused", function(focused_ws, exit_code)
-		local workspace = focused_ws:match("^%s*(%d+)%s*$")
-		if exit_code == 0 and workspace then
-			sbar.trigger("aerospace_workspace_change", { FOCUSED_WORKSPACE = workspace })
+local function set_focus(i)
+	if i and focused ~= i then
+		highlight(focused, false)
+		highlight(i, true)
+		focused = i
+	end
+end
+
+local labels = {}
+local function update_labels(output)
+	local next_labels, seen = {}, {}
+	for i = 1, #spaces do
+		next_labels[i], seen[i] = "", {}
+	end
+	for line in output:gmatch("[^\r\n]+") do
+		local workspace, app = line:match("^(%d+)|(.+)$")
+		local i = tonumber(workspace)
+		if spaces[i] and not seen[i][app] then
+			seen[i][app] = true
+			next_labels[i] = next_labels[i] .. (app_icons[app] or app_icons.Default)
 		end
+	end
+	for i, label in ipairs(next_labels) do
+		if label == "" then
+			label = "—"
+		end
+		if labels[i] ~= label then
+			spaces[i]:set({ label = label })
+			labels[i] = label
+		end
+	end
+end
+
+-- Coalesce bursts and keep at most one window snapshot in flight.
+local pending, busy, dirty = false, false, false
+local function refresh()
+	if busy then
+		dirty = true
+		return
+	end
+	if pending then
+		return
+	end
+	pending = true
+	sbar.delay(0.15, function()
+		pending, busy = false, true
+		sbar.exec("aerospace list-windows --all --format '%{workspace}|%{app-name}'", function(output, code)
+			busy = false
+			if code == 0 then
+				update_labels(output)
+			end
+			if dirty then
+				dirty = false
+				refresh()
+			end
+		end)
 	end)
 end
 
-space_window_observer:subscribe("windows_on_spaces", refresh_focused_workspace)
-refresh_focused_workspace()
+-- A focused workspace may be empty, so recover focus separately at startup and on wake.
+local focus_version = 0
+local function reconcile()
+	local version = focus_version
+	sbar.exec("aerospace list-workspaces --focused", function(output, code)
+		if code == 0 and version == focus_version then
+			set_focus(tonumber(output))
+		end
+	end)
+	refresh()
+end
+
+observer:subscribe("aerospace_workspace_change", function(env)
+	focus_version = focus_version + 1
+	set_focus(tonumber(env.FOCUSED_WORKSPACE))
+	refresh()
+end)
+observer:subscribe({ "space_windows_change", "front_app_switched" }, refresh)
+observer:subscribe({ "routine", "system_woke", "display_change" }, reconcile)
+reconcile()
 
 spaces_indicator:subscribe("swap_menus_and_spaces", function(env)
 	local currently_on = spaces_indicator:query().icon.value == icons.switch.on
