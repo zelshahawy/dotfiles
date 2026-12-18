@@ -1,8 +1,9 @@
-{ config
-, lib
-, pkgs
-, hostname
-, ...
+{
+  config,
+  lib,
+  pkgs,
+  hostname,
+  ...
 }:
 let
   # General-purpose MoE (26B total, ~4B active per token), so it's fast.
