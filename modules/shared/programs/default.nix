@@ -44,7 +44,26 @@
   programs.fzf.historyWidget.command = "";
 
   # AI stuff
-  programs.claude-code.enable = true;
+  programs.claude-code = {
+    enable = true;
+    settings = {
+      model = "opus";
+      effortLevel = "high";
+      tui = "fullscreen";
+      enabledPlugins = {
+        "pyright-lsp@claude-plugins-official" = true;
+        "rust-analyzer-lsp@claude-plugins-official" = true;
+        "gopls-lsp@claude-plugins-official" = true;
+        "clangd-lsp@claude-plugins-official" = true;
+      };
+      # No "Co-Authored-By: Claude" in commits or PR descriptions.
+      includeCoAuthoredBy = false;
+      attribution = {
+        commit = "";
+        pr = "";
+      };
+    };
+  };
   programs.opencode = {
     enable = true;
     settings = {
