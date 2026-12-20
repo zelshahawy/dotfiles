@@ -76,7 +76,15 @@
 
   };
 
-  programs.codex.enable = true;
+  programs.codex = {
+    enable = true;
+    # Merge into the writable ~/.codex/config.toml instead of replacing it,
+    # so the Codex app can keep saving trust levels, plugins, MCP servers, etc.
+    mutableSettings = true;
+    settings = {
+      model = "gpt-6.3-astra";
+    };
+  };
   programs.difftastic = {
     enable = true;
     git.enable = true;
