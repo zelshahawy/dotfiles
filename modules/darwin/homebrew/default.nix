@@ -44,7 +44,6 @@
       "discord"
       "bitwarden"
       "chatgpt" # fallen to the dark side, type shit.
-      "zen"
     ];
   };
 }
