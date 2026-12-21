@@ -10,6 +10,7 @@
       "spotify"
       "google-chrome"
       "Bruno"
+      "multipass"
     ];
   };
 }
