@@ -11,7 +11,7 @@ stdenvNoCC.mkDerivation {
     hash = "sha256-PWG++gu5Tfcrjdod4KlWMbNeZOUv93tIQRjrTXtx8Dg=";
   };
 
-  # Reuse the regular Zen profile for SSO, then reopen Zen without automation.
+  # Run the Chromium SSO client in an isolated, temporary Helium profile.
   patches = [ ./cvpn-macos.patch ];
   nativeBuildInputs = [ makeWrapper ];
   dontBuild = true;
@@ -19,10 +19,10 @@ stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
     mkdir -p "$out/libexec" "$out/bin"
-    cp Firefox/oc-sso "$out/libexec/oc-sso.py"
+    cp Chromium/oc-sso "$out/libexec/oc-sso.py"
     substituteInPlace "$out/libexec/oc-sso.py" \
       --replace-fail "'sudo', 'openconnect'," "'/usr/bin/sudo', '${lib.getExe openconnect}',"
-    makeWrapper ${lib.getExe python3} "$out/bin/cvpn" \
+    makeWrapper ${(python3.withPackages (ps: [ ps.websocket-client ])).interpreter} "$out/bin/cvpn" \
       --add-flags "$out/libexec/oc-sso.py" \
       --add-flags "--sso-timeout 300 cvpn.uchicago.edu" \
       --set-default SSL_CERT_FILE ${cacert}/etc/ssl/certs/ca-bundle.crt
