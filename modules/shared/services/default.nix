@@ -8,6 +8,7 @@ let
   # General-purpose MoE (26B total, ~4B active per token), so it's fast.
   # NVFP4 MLX build; needs the official app's MLX runtime (see appOllama).
   gemmaModel = "gemma4:26b-nvfp4";
+  gemmaAbliteratedModel = "huihui_ai/gemma-4-abliterated:31b";
 
   # The nixpkgs Ollama has no MLX runtime, so run the CLI bundled with the
   # official app (Homebrew cask "ollama-app", ziads-macbook-pro.nix) instead.
@@ -17,13 +18,15 @@ let
   ollama = lib.getExe appOllama;
   # Served by the Ollama app (Homebrew cask), not a Nix-managed service.
   server = "http://127.0.0.1:11434";
+  gemmaCommand = name: model: pkgs.writeShellScriptBin name ''
+    export OLLAMA_HOST=${lib.escapeShellArg server}
+    exec ${ollama} run ${lib.escapeShellArg model} "$@"
+  '';
 in
 lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && hostname == "ziads-macbook-pro") {
   home.packages = [
-    (pkgs.writeShellScriptBin "gemma" ''
-      export OLLAMA_HOST=${lib.escapeShellArg server}
-      exec ${ollama} run ${lib.escapeShellArg gemmaModel} "$@"
-    '')
+    (gemmaCommand "gemma" gemmaModel)
+    (gemmaCommand "gemma-abliterated" gemmaAbliteratedModel)
   ];
 
   programs.opencode.settings = {
@@ -33,6 +36,7 @@ lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && hostname == "ziads-macbook-pro") 
       npm = "@ai-sdk/openai-compatible";
       options.baseURL = "${server}/v1";
       models.${gemmaModel}.name = "Gemma 4 26B (MLX NVFP4)";
+      models.${gemmaAbliteratedModel}.name = "Gemma 4 31B Abliterated";
     };
   };
 
